@@ -454,13 +454,11 @@ with st.sidebar:
             + '">' + ('ON · 배려 모드 사용 중' if accessible else 'OFF · 배려 모드 꺼짐')
             + '</span>', unsafe_allow_html=True
         )
-        st.caption('도착역 편의시설 확인')
-        st.link_button('🛗 엘리베이터 유무 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 엘리베이터 위치 운영정보'),use_container_width=True)
-        st.link_button('♿ 휠체어 접근성 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 휠체어 접근성 무장애 이동동선'),use_container_width=True)
         if st.button('🔎 최적 경로 검색',use_container_width=True):
             actual_mode='최소환승' if accessible else mode
             path,minutes,transfers=route(graph,start,end,actual_mode)
             st.session_state.result=(start,end,path,minutes,transfers,depart,actual_mode)
+            st.session_state.result_accessible=accessible
             st.session_state.guide=False;st.session_state.guide_step=0;st.session_state.guide_started_at=None
         st.markdown('<div class="game-card"><b>🧩 SUDOKU BREAK</b><br><small>지하철 이동 중 즐기는 두뇌 게임</small></div>',unsafe_allow_html=True)
         st.button('스도쿠 게임 시작 →',use_container_width=True,on_click=lambda:st.session_state.update(page='🧩 스도쿠 게임'))
@@ -496,9 +494,13 @@ with main:
     cols=st.columns(4)
     for col,(label,query) in zip(cols,links):
         with col:st.link_button(label,'https://map.naver.com/p/search/'+quote(query),use_container_width=True)
-    if accessible:
-        st.warning('♿ 배려 모드: 최소환승 우선으로 계산했습니다. 엘리베이터 유무와 휠체어 접근성은 외부 역 시설 안내에서 직접 확인해 주세요. 이 앱이 접근 가능 여부를 검증한 것은 아닙니다.')
-        st.caption('왼쪽의 두 시설 정보 버튼은 외부 검색 링크입니다. 시설 운영 여부를 직접 확인하세요.')
+    if st.session_state.get('result_accessible', False) and accessible:
+        st.warning('배려 모드: 최소환승 우선으로 계산했습니다. 엘리베이터 유무와 휠체어 접근성은 아래의 버튼을 통해 확인해주세요. ')
+        elevator_col, wheelchair_col = st.columns(2)
+        with elevator_col:
+            st.link_button('🛗 엘리베이터 유무 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 엘리베이터 위치 운영정보'),use_container_width=True)
+        with wheelchair_col:
+            st.link_button('♿ 휠체어 접근성 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 휠체어 접근성 무장애 이동동선'),use_container_width=True)
     st.markdown('<div class="panel-head">⚖️ 탐색 방식 비교</div>',unsafe_allow_html=True)
     a=route(graph,start,end,'최단시간');b=route(graph,start,end,'최소환승')
     c1,c2=st.columns(2)
