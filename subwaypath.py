@@ -3,6 +3,7 @@ import heapq
 import html
 import random
 import re
+import time as clock
 from datetime import datetime, timedelta, time
 from pathlib import Path
 from urllib.parse import quote
@@ -14,7 +15,7 @@ import streamlit.components.v1 as components
 BASE = Path(__file__).resolve().parent
 ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
 COLORS = {'1':'#0052A4','2':'#00A84D','3':'#EF7C1C','4':'#00A5DE','5':'#996CAC','6':'#CD7C2F','7':'#747F00','8':'#E6186C','9':'#BDB092'}
-MAX_ZOOM = 16
+MAX_ZOOM = 13
 
 st.set_page_config(page_title='SubwayPath | MOVE SMART', page_icon='🚇', layout='wide', initial_sidebar_state='expanded')
 st.markdown('''<style>
@@ -23,24 +24,76 @@ html,body,[class*="css"],.stApp{font-family:'DM Sans','Noto Sans KR',sans-serif}
 .stApp{background:linear-gradient(140deg,#f3f7ff 0%,#fff 50%,#eefaf8 100%);color:#142a4e}
 .block-container{padding-top:1.4rem;max-width:1650px}
 section[data-testid="stSidebar"]{background:linear-gradient(180deg,#101d3e,#192e5b 70%,#13274b);}
-section[data-testid="stSidebar"] *{color:#f7faff}
-section[data-testid="stSidebar"] [data-baseweb="select"] *{color:#122341}
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{color:#e2eaff}
-section[data-testid="stSidebar"] .stButton>button{border:0;background:linear-gradient(100deg,#ff8068,#f34b91);color:white;font-weight:800;border-radius:13px;min-height:46px}
-section[data-testid="stSidebar"] .stButton>button:hover{filter:brightness(1.08)}
-section[data-testid="stSidebar"] .stRadio label{color:white}
-section[data-testid="stSidebar"] a{color:#fff}
-section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] *,
-section[data-testid="stSidebar"] [data-testid="stRadio"] label *,
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] *,
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] *,
-section[data-testid="stSidebar"] .stButton button * {
- color:#FFFFFF !important;opacity:1 !important;
-}
-section[data-testid="stSidebar"] [data-testid="stRadio"] label p {
- color:#FFFFFF !important;font-size:17px !important;font-weight:700 !important;
-}
 
+/* Sidebar contrast: labels on navy, controls on white. */
+section[data-testid="stSidebar"] {color:#fff; color-scheme:light;}
+section[data-testid="stSidebar"] :is(h1,h2,h3,h4,p,small,label),
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] *,
+section[data-testid="stSidebar"] [data-testid="stRadio"] label *,
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * {
+ color:#fff !important; opacity:1 !important;
+}
+section[data-testid="stSidebar"] [data-baseweb="select"],
+section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-baseweb="input"],
+section[data-testid="stSidebar"] [data-baseweb="input"] > div,
+section[data-testid="stSidebar"] input:not([type="checkbox"]):not([type="radio"]) {
+ background:#fff !important; color:#111 !important;
+ border-radius:10px;
+}
+section[data-testid="stSidebar"] [data-baseweb="select"] *,
+section[data-testid="stSidebar"] [data-baseweb="input"] *,
+section[data-testid="stSidebar"] input:not([type="checkbox"]):not([type="radio"]),
+section[data-testid="stSidebar"] input::placeholder {
+ color:#111 !important; -webkit-text-fill-color:#111 !important; opacity:1 !important;
+}
+section[data-testid="stSidebar"] [data-baseweb="select"] svg,
+section[data-testid="stSidebar"] [data-baseweb="input"] svg {fill:#111 !important; color:#111 !important;}
+/* Portal-based menus are rendered outside the sidebar. */
+[data-baseweb="popover"] [role="listbox"],
+[data-baseweb="popover"] [role="listbox"] *,
+[data-baseweb="popover"] [role="option"],
+[data-baseweb="popover"] [role="option"] * {
+ background-color:#fff !important; color:#111 !important;
+ -webkit-text-fill-color:#111 !important; opacity:1 !important;
+}
+[data-baseweb="popover"] [role="option"]:hover,
+[data-baseweb="popover"] [role="option"][aria-selected="true"] {background:#dceaf5 !important;}
+section[data-testid="stSidebar"] .stButton>button,
+section[data-testid="stSidebar"] [data-testid="stLinkButton"] a,
+section[data-testid="stSidebar"] a[data-testid="stBaseLinkButton-secondary"] {
+ background:#fff !important;color:#111 !important;border:1px solid #c4d2e4;
+ border-radius:12px;min-height:48px;font-weight:800;
+}
+section[data-testid="stSidebar"] .stButton>button *,
+section[data-testid="stSidebar"] [data-testid="stLinkButton"] a *,
+section[data-testid="stSidebar"] a[data-testid="stBaseLinkButton-secondary"] * {
+ color:#111 !important; -webkit-text-fill-color:#111 !important;opacity:1 !important;
+}
+/* Keep existing native toggle and make both states visibly distinct. */
+section[data-testid="stSidebar"] [data-testid="stToggle"] label {color:#fff !important;}
+section[data-testid="stSidebar"] [data-testid="stToggle"] label [data-baseweb="checkbox"] > div:first-of-type,
+section[data-testid="stSidebar"] [data-testid="stToggle"] [data-baseweb="checkbox"] > div:first-of-type,
+section[data-testid="stSidebar"] [data-testid="stToggle"] label[data-baseweb="checkbox"] > div:first-of-type {
+ background:#8494ad !important; border:2px solid #fff !important;
+}
+section[data-testid="stSidebar"] [data-testid="stToggle"] [data-baseweb="checkbox"]:has(input:checked) > div:first-of-type,
+section[data-testid="stSidebar"] [data-testid="stToggle"] label:has(input:checked) > div:first-of-type {
+ background:#008f78 !important;
+}
+section[data-testid="stSidebar"] [data-testid="stToggle"] [data-baseweb="checkbox"] > div:first-of-type > div {
+ background:#fff !important;
+}
+section[data-testid="stSidebar"] [data-testid="stTooltipIcon"] svg {color:#fff !important;fill:#fff !important;}
+/* Status text remains legible even if the native toggle differs by version. */
+.access-state {display:inline-block;padding:4px 10px;border-radius:8px;
+ color:#fff !important;font-size:14px;font-weight:800;margin:0 0 4px;}
+/* Main page link buttons: black text on light background, independent of browser theme. */
+[data-testid="stMain"] [data-testid="stLinkButton"] a,
+[data-testid="stMain"] [data-testid="stLinkButton"] a * {
+ background-color:#fff !important;color:#111 !important;-webkit-text-fill-color:#111 !important;
+}
+[data-testid="stMain"] [data-testid="stCaptionContainer"] p {color:#394b65 !important;}
 h1,h2,h3{color:#13294c;letter-spacing:-.035em}
 .hero{border-radius:23px;background:linear-gradient(105deg,#192c61,#4964cc 58%,#2cc4af);padding:25px 32px;color:white;box-shadow:0 12px 32px #1a397026;margin-bottom:18px}
 .hero h1{color:white;margin:0;font-size:2.15rem}.hero p{color:#e3edff;margin:6px 0 0}
@@ -104,7 +157,7 @@ def make_map(locations,path):
     valid=[(s,xy(locations,s)) for s in path]
     valid=[(s,p) for s,p in valid if p]
     center=valid[0][1] if valid else [37.55,126.98]
-    m=folium.Map(location=center,zoom_start=11,tiles=None,max_zoom=MAX_ZOOM,control_scale=True)
+    m=folium.Map(location=center,zoom_start=11,tiles=None,max_zoom=MAX_ZOOM,control_scale=True, zoom_control=False, scrollWheelZoom=False, doubleClickZoom=False, touchZoom=False, boxZoom=False, keyboard=False, dragging=True)
     folium.TileLayer(tiles=ESRI,attr='Tiles © Esri',name='Esri World Street Map',max_zoom=MAX_ZOOM,max_native_zoom=MAX_ZOOM).add_to(m)
     for (a,pa),(b,pb) in zip(valid,valid[1:]):
         c=COLORS.get(line_of(a),'#5765d5')
@@ -113,10 +166,10 @@ def make_map(locations,path):
     for i,(station,p) in enumerate(valid):
         color='#13b981' if i==0 else '#f24d74' if i==len(valid)-1 else COLORS.get(line_of(station),'#6573e6')
         folium.CircleMarker(p,radius=9 if i in (0,len(valid)-1) else 5,color='white',weight=2,fill=True,fill_color=color,fill_opacity=1,tooltip=f'{i+1}. {station}',popup=folium.Popup(html.escape(station),max_width=180)).add_to(m)
-    if len(valid)>1:m.fit_bounds([p for _,p in valid],padding=(35,35))
+    if len(valid)>1:m.fit_bounds([p for _,p in valid],padding=(35,35),max_zoom=MAX_ZOOM)
     return m
 
-def timeline_html(path):
+def timeline_html(path, current_index=None):
     parts=['<div class="timeline">']
     for i,s in enumerate(path):
         color=COLORS.get(line_of(s),'#8a92a8')
@@ -124,10 +177,10 @@ def timeline_html(path):
             # "방면" here is the immediate next station, not the official terminus sign.
             onward=next((bare(x) for x in path[i+1:] if line_of(x)==line_of(s)),bare(s))
             parts.append(f'<div class="transfer">↪ {html.escape(line_of(s))}호선 환승 · {html.escape(onward)} 방향 (다음 역 기준)</div>')
-        parts.append(f'<div class="stop" style="--line:{color}"><div class="rail"><div class="dot"></div>'+('<div class="stem"></div>' if i<len(path)-1 else '')+'</div><div class="stoptext">'+html.escape(s)+f'<small>{i+1}번째 경유역</small></div></div>')
+        parts.append(f'<div class="stop" style="--line:{color}"><div class="rail"><div class="dot" style="'+('background:#ef345d;box-shadow:0 0 0 4px #ffc5d2;' if current_index==i else '')+'"></div>'+('<div class="stem"></div>' if i<len(path)-1 else '')+'</div><div class="stoptext">'+html.escape(s)+(' <b style="color:#e52e59">🔴 현재 위치(예상)</b>' if current_index==i else '')+f'<small>{i+1}번째 경유역</small></div></div>')
     return ''.join(parts)+'</div>'
 
-
+# 기존 PyQt5 실습의 스도쿠 생성·타이머·랭킹 기능을 웹으로 이식
 
 import time
 import json
@@ -172,54 +225,54 @@ def sudoku_page():
     st.markdown("""
     <style>
     /* Sudoku labels and time: dark text on light background */
-    .stApp [data-testid="stWidgetLabel"] p,
-    .stApp [data-testid="stMetricLabel"] p,
-    .stApp [data-testid="stMetricValue"],
-    .stApp label p {
+    [data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+    [data-testid="stMain"] [data-testid="stMetricLabel"] p,
+    [data-testid="stMain"] [data-testid="stMetricValue"],
+    [data-testid="stMain"] label p {
         color:#172B4D !important; font-size:19px !important;
         font-weight:750 !important;
     }
-    .stApp [data-testid="stMetricValue"],
-    .stApp [data-testid="stMetricValue"] div {
+    [data-testid="stMain"] [data-testid="stMetricValue"],
+    [data-testid="stMain"] [data-testid="stMetricValue"] div {
         color:#152C4E !important; font-size:40px !important; opacity:1 !important;
     }
-    .stApp [data-testid="stMetricLabel"] *,
-    .stApp [data-testid="stWidgetLabel"] *,
-    .stApp [data-testid="stNumberInput"] label * {
+    [data-testid="stMain"] [data-testid="stMetricLabel"] *,
+    [data-testid="stMain"] [data-testid="stWidgetLabel"] *,
+    [data-testid="stMain"] [data-testid="stNumberInput"] label * {
         color:#172B4D !important; opacity:1 !important;
     }
     /* Large, readable buttons */
-    .stApp .stButton button, .stApp [data-testid="stFormSubmitButton"] button {
+    [data-testid="stMain"] .stButton button, [data-testid="stMain"] [data-testid="stFormSubmitButton"] button {
         min-height:55px !important;
         font-size:19px !important;
         font-weight:750 !important;
     }
-    .stApp .stButton button[kind="primary"],
-    .stApp [data-testid="stFormSubmitButton"] button {
+    [data-testid="stMain"] .stButton button[kind="primary"],
+    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button {
         background:#D43D55 !important; color:#FFFFFF !important;
     }
-    .stApp .stButton button:not([kind="primary"]) {
+    [data-testid="stMain"] .stButton button:not([kind="primary"]) {
         background:#1F2937 !important; color:white !important;
     }
-    .stApp .stButton button *,
-    .stApp [data-testid="stFormSubmitButton"] button *,
-    .stApp .stButton button p, .stApp [data-testid="stFormSubmitButton"] button p {
+    [data-testid="stMain"] .stButton button *,
+    [data-testid="stMain"] [data-testid="stFormSubmitButton"] button *,
+    [data-testid="stMain"] .stButton button p, [data-testid="stMain"] [data-testid="stFormSubmitButton"] button p {
         color:white !important; font-size:19px !important;
         font-weight:750 !important;
     }
     /* Inputs: white text on dark boxes */
-    .stApp [data-baseweb="input"], .stApp [data-baseweb="input"] input,
-    .stApp [data-baseweb="select"] > div {
+    [data-testid="stMain"] [data-baseweb="input"], [data-testid="stMain"] [data-baseweb="input"] input,
+    [data-testid="stMain"] [data-baseweb="select"] > div {
         background:#232A35 !important; color:#FFFFFF !important;
         font-size:19px !important;
     }
-    .stApp [data-baseweb="input"] input::placeholder {color:#E2E8F0 !important}
-    .stApp [data-baseweb="select"] span, .stApp [data-baseweb="select"] svg,
-    .stApp [data-testid="stNumberInput"] button,
-    .stApp [data-testid="stNumberInput"] button svg {
+    [data-testid="stMain"] [data-baseweb="input"] input::placeholder {color:#E2E8F0 !important}
+    [data-testid="stMain"] [data-baseweb="select"] span, [data-testid="stMain"] [data-baseweb="select"] svg,
+    [data-testid="stMain"] [data-testid="stNumberInput"] button,
+    [data-testid="stMain"] [data-testid="stNumberInput"] button svg {
         color:#FFFFFF !important; fill:#FFFFFF !important;
     }
-    .stApp [data-testid="stNumberInput"] button {background:#232A35 !important}
+    [data-testid="stMain"] [data-testid="stNumberInput"] button {background:#232A35 !important}
     [role="listbox"] [role="option"] {font-size:19px !important}
     /* 3x3 grid: no overflow, all nine cells same dimensions. */
     [class*="st-key-sd_block_"] {
@@ -377,9 +430,10 @@ def sudoku_page():
 
 
 
+
 graph,locations=load_data()
 stations=sorted(graph)
-for key,value in [('page','🚇 경로 검색'),('result',None),('guide',False),('guide_step',0)]:
+for key,value in [('page','🚇 경로 검색'),('result',None),('guide',False),('guide_step',0),('guide_started_at',None)]:
     if key not in st.session_state:st.session_state[key]=value
 
 with st.sidebar:
@@ -394,11 +448,20 @@ with st.sidebar:
         mode=st.radio('탐색 모드',['최단시간','최소환승'],horizontal=True)
         depart=st.time_input('출발 예정시간',value=datetime.now().time().replace(second=0,microsecond=0),step=300)
         accessible=st.toggle('♿ 교통약자 배려 모드',help='글씨 확대 및 최소환승 우선 추천. 엘리베이터/무장애 경로는 검증되지 않았습니다.')
+        st.markdown(
+            '<span class="access-state" style="background:'
+            + ('#008f78' if accessible else '#596a83')
+            + '">' + ('ON · 배려 모드 사용 중' if accessible else 'OFF · 배려 모드 꺼짐')
+            + '</span>', unsafe_allow_html=True
+        )
+        st.caption('도착역 편의시설 확인')
+        st.link_button('🛗 엘리베이터 유무 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 엘리베이터 위치 운영정보'),use_container_width=True)
+        st.link_button('♿ 휠체어 접근성 확인', 'https://www.google.com/search?q='+quote(f'{bare(end)}역 {line_of(end)}호선 휠체어 접근성 무장애 이동동선'),use_container_width=True)
         if st.button('🔎 최적 경로 검색',use_container_width=True):
             actual_mode='최소환승' if accessible else mode
             path,minutes,transfers=route(graph,start,end,actual_mode)
             st.session_state.result=(start,end,path,minutes,transfers,depart,actual_mode)
-            st.session_state.guide=False;st.session_state.guide_step=0
+            st.session_state.guide=False;st.session_state.guide_step=0;st.session_state.guide_started_at=None
         st.markdown('<div class="game-card"><b>🧩 SUDOKU BREAK</b><br><small>지하철 이동 중 즐기는 두뇌 게임</small></div>',unsafe_allow_html=True)
         st.button('스도쿠 게임 시작 →',use_container_width=True,on_click=lambda:st.session_state.update(page='🧩 스도쿠 게임'))
     else:
@@ -426,7 +489,7 @@ main,side=st.columns([2.45,1],gap='large')
 with main:
     st.markdown('<div class="panel-head">🗺️ 경로 지도</div>',unsafe_allow_html=True)
     components.html(make_map(locations,path).get_root().render(),height=610,scrolling=False)
-    st.caption('Esri 지도 / Folium · 최대 확대 16단계 · 경로선은 실제 선로 곡선이 아닌 역 좌표를 연결한 선입니다.')
+    st.caption('Esri 지도 / Folium · 지도 확대 기능 잠금(최대 13단계) · 경로선은 역 좌표를 연결한 직선입니다. 타일 서비스 상태에 따라 일부 지역은 표시되지 않을 수 있습니다.')
     st.markdown('<div class="panel-head">✨ 주변 탐색 및 편의 기능</div>',unsafe_allow_html=True)
     target=bare(end)
     links=[('🍜 근처 맛집',f'{target}역 맛집'),('☕ 근처 카페',f'{target}역 카페'),('🎡 근처 놀거리',f'{target}역 놀거리'),('🚶 도보·버스 길찾기',f'{target}역 길찾기')]
@@ -434,27 +497,50 @@ with main:
     for col,(label,query) in zip(cols,links):
         with col:st.link_button(label,'https://map.naver.com/p/search/'+quote(query),use_container_width=True)
     if accessible:
-        st.warning('♿ 배려 모드: 최소환승 우선으로 계산했습니다. 실제 엘리베이터 유무, 휠체어 접근 가능 여부 및 무장애 동선은 확인되지 않았습니다. 이동 전 역 시설 정보를 확인하세요.')
+        st.warning('♿ 배려 모드: 최소환승 우선으로 계산했습니다. 엘리베이터 유무와 휠체어 접근성은 외부 역 시설 안내에서 직접 확인해 주세요. 이 앱이 접근 가능 여부를 검증한 것은 아닙니다.')
+        st.caption('왼쪽의 두 시설 정보 버튼은 외부 검색 링크입니다. 시설 운영 여부를 직접 확인하세요.')
     st.markdown('<div class="panel-head">⚖️ 탐색 방식 비교</div>',unsafe_allow_html=True)
     a=route(graph,start,end,'최단시간');b=route(graph,start,end,'최소환승')
     c1,c2=st.columns(2)
     c1.info(f'**최단시간**  ·  {a[1]}분 / 환승 {a[2]}회')
     c2.info(f'**최소환승**  ·  {b[1]}분 / 환승 {b[2]}회')
+# 구간별 CSV 이동시간을 누적하여 현재 위치를 추정합니다.
+# 이 시간은 실시간 열차 위치가 아니라 '안내 시작'을 누른 시점부터의 시뮬레이션입니다.
+def estimated_step(path, started_at):
+    elapsed = max(0, clock.time() - started_at)
+    cumulative = 0
+    for i, (a, b) in enumerate(zip(path, path[1:])):
+        cumulative += graph[a][b] * 60
+        if elapsed < cumulative:
+            return i, int(elapsed), int(cumulative - elapsed)
+    return len(path)-1, int(elapsed), 0
+
 with side:
     st.markdown('<div class="panel-head">🚉 이동 안내 타임라인</div>',unsafe_allow_html=True)
     if st.button('▶ 안내 시작' if not st.session_state.guide else '↺ 안내 다시 시작',type='primary',use_container_width=True):
-        st.session_state.guide=True;st.session_state.guide_step=0
-    if st.session_state.guide:
-        idx=st.session_state.guide_step
-        current=path[idx]
-        if idx<len(path)-1 and line_of(current)!=line_of(path[idx+1]):
-            nxt=path[idx+1]
-            next_station=path[idx+2] if idx+2<len(path) else nxt
-            st.warning(f'🔔 {bare(current)}역 환승! {line_of(nxt)}호선 {bare(next_station)} 방향으로 이동하세요. (다음 역 기준)')
-        elif idx==len(path)-1:st.success(f'🎉 {end} 도착!')
-        else:st.info(f'📍 현재 단계: {current} · 다음 역: {path[idx+1]}')
-        if st.button('다음 역 ▶',disabled=idx>=len(path)-1,use_container_width=True):
-            st.session_state.guide_step+=1;st.rerun()
-        st.caption('※ 실시간 위치 추적이 아닌 수동 단계별 안내입니다.')
-    st.markdown(timeline_html(path),unsafe_allow_html=True)
-    st.caption('환승 방면은 다음 역 기준 안내이며 실제 승강장 행선지 표기와 다를 수 있습니다.')
+        st.session_state.guide=True
+        st.session_state.guide_started_at=clock.time()
+        st.rerun()
+
+    @st.fragment(run_every="5s")
+    def live_guide():
+        if st.session_state.guide and st.session_state.guide_started_at is not None:
+            idx, elapsed, remaining = estimated_step(path, st.session_state.guide_started_at)
+            current=path[idx]
+            st.markdown(f'🔴 **현재 위치(예상): {current}**')
+            st.caption(f'안내 시작 후 {elapsed//60}분 {elapsed%60}초 경과 · CSV 구간 시간 기준')
+            if idx==len(path)-1:
+                st.success(f'🎉 {end} 도착 예정!')
+            elif line_of(current)!=line_of(path[idx+1]):
+                nxt=path[idx+1]
+                onward=next((bare(x) for x in path[idx+2:] if line_of(x)==line_of(nxt)),bare(nxt))
+                st.warning(f'🔔 {bare(current)}역에서 {line_of(nxt)}호선으로 환승하세요. {onward} 방면으로 이동합니다. (다음 경유역 기준)')
+            else:
+                st.info(f'🚇 {current} → {path[idx+1]} · 다음 역까지 약 {max(1,(remaining+59)//60)}분')
+            st.markdown(timeline_html(path,idx),unsafe_allow_html=True)
+            st.caption('※ 5초마다 자동 갱신되는 예상 위치입니다. 실제 열차 GPS나 운행정보와 연결되어 있지 않습니다.')
+        else:
+            st.markdown(timeline_html(path),unsafe_allow_html=True)
+            st.caption('안내 시작을 누르면 출발역부터 시간에 따라 현재 위치(예상)가 자동 표시됩니다.')
+    live_guide()
+    st.caption('환승 방면은 다음 경유역 기준 안내이며 실제 승강장 행선지 표기와 다를 수 있습니다.')
